@@ -27,7 +27,6 @@ If that framing resonates, start with [`AGENTS.md`](AGENTS.md) and [`docs/agent-
 - `AGENTS.md`: one global guardrail file, symlinked to both Codex and Claude
 - `skills/`: reusable workflows for verification, repository setup, recurrence prevention, review, and specialized work
 - `commands/`: shared prompt files that work in both ecosystems
-- `hooks/`: the poteto-reminder hook for Claude Code and Codex
 - `scripts/sync.sh`: syncs guardrails, commands, and skills into the right user-level locations
 - `scripts/new-repo.sh`: bootstraps a fresh git repo with optional repo-local `AGENTS.md` / `CLAUDE.md`
 - `templates/`: repo bootstrap files plus reusable loop contracts for recurring automations
@@ -69,9 +68,8 @@ One source repo fans out to Codex, Claude, Cursor, and Antigravity:
 | `AGENTS.md` | `~/.codex/AGENTS.md` | `~/.claude/CLAUDE.md` | — | `~/.gemini/AGENTS.md` |
 | `commands/*.md` | `~/.codex/prompts/` | `~/.claude/commands/` | — | — |
 | `skills/*/` | `~/.agents/skills/` | `~/.claude/skills/` | `~/.cursor/skills/` | `~/.gemini/config/skills/` |
-| `hooks/poteto-reminder.*` | `~/.codex/hooks/`, registered in `~/.codex/hooks.json` | `~/.claude/hooks/`, registered in `~/.claude/settings.json` | — | — |
 
-Antigravity (`agy`) does not read `~/.agents/skills/`. T3 Code runs agy with a private `GEMINI_HOME` under `~/.t3/userdata/providers/antigravity/`, and on each launch links that profile's `config/skills` to the real `~/.gemini/config/skills/`. Start a new agy thread after syncing.
+Antigravity (`agy`) does not read `~/.agents/skills/`. T3 Code runs agy with a private `GEMINI_HOME` under `~/.t3/userdata/providers/antigravity/`, and on each launch links that profile's `config/skills` and `config/skills.json` to `~/.gemini/config/`. `sync.sh` also exposes `pstack`'s `teach` as `pstack-teach` (avoiding a `name: teach` collision with `skills/teach`) and registers `pstack`'s `how`, `why`, and `unslop` via `~/.gemini/config/skills.json`. Start a new agy thread after syncing.
 
 To use these skills in Cursor Cloud Agents, enable **Settings → Agents → Context and Tools → Sync Skills for Cloud Agents** in Cursor after running the script. Cursor uploads personal skills from `~/.cursor/skills/`; it does not upload `~/.agents/skills/`. The script copies the full skill folders, including supporting files, into Cursor's sync directory.
 
@@ -83,7 +81,6 @@ Cursor moves uploaded skills into its managed User Context, so the local staging
 - skips command sync when a same-name skill exists
 - prunes stale agent-guards-managed commands and skills by default
 - skips `agent-only` skills for Claude
-- merges the hook entries into `~/.claude/settings.json` and `~/.codex/hooks.json` without touching other keys or hooks, and leaves both files alone when they already match
 
 ## First-Time Setup
 
@@ -91,7 +88,6 @@ Prerequisites:
 - `bash`
 - `rsync`
 - `ruby` for `./scripts/validate-skills.sh`
-- `python3` for the hook and its config merge
 - `gh` if you want `new-repo.sh` to create a GitHub repo
 
 ```bash
@@ -106,14 +102,6 @@ Useful sync commands:
 ./scripts/sync.sh --dry-run
 ./scripts/sync.sh --no-prune
 ```
-
-## Poteto Reminder Hook
-
-`hooks/poteto-reminder.py` runs on `SessionStart` (startup, compact, clear) and `UserPromptSubmit`. In every Claude Code and Codex session whose folder is under a path in `hooks/poteto-reminder.scopes`, whatever launched it, it adds the reminder "Follow pstack's /poteto-mode strictly. If its SKILL.md is not in your context, load it first." Everywhere else it prints nothing.
-
-To cover another repo, add its folder to `hooks/poteto-reminder.scopes`, one path per line, then run `./scripts/sync.sh`.
-
-Codex runs a new or changed hook only after you trust it. After the first sync, and after any change to the hook entries, open `codex` and run `/hooks`, then trust both poteto-reminder hooks. Codex stores that approval in `~/.codex/config.toml`.
 
 ## Setting Up a New Repo
 
@@ -184,7 +172,6 @@ agent-guards/
 ├── AGENTS.md
 ├── commands/
 ├── docs/
-├── hooks/
 ├── scripts/
 ├── skills/
 └── templates/

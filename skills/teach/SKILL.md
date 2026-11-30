@@ -1,11 +1,11 @@
 ---
 name: teach
-description: "Build a working mental model of code: the components and how they interact, then the interfaces, schemas, and function signatures. Use when asked to teach or explain how code works, walk through an architecture, deep-dive a subsystem, or understand a change, including code outside the current repo. For a concept with no code, use pstack:teach."
+description: "Build a working mental model of code: the components and how they interact, then the interfaces, schemas, and function signatures. Use when asked to teach or explain how code works, walk through an architecture, deep-dive a subsystem, or understand a change, including code outside the current repo. For a concept with no code, use pstack:teach (pstack-teach in Antigravity)."
 ---
 
 # Teach
 
-Load and follow `pstack:teach`; this skill wins on conflicts.
+Load and follow `pstack:teach` (`pstack-teach` in Antigravity); this skill wins on conflicts.
 
 Trace real code before explaining and note anything unverified. Clone external repos under `~/dev/<repo>` so the user can open the same files. Introduce unfamiliar components, tools, domain terms, and synthetic inputs in plain words first, with skimmable prerequisite background in its own section.
 

@@ -23,11 +23,9 @@ CURSOR_SKILLS="$HOME/.cursor/skills"
 # Antigravity global config. T3 Code links each agy profile's private GEMINI_HOME here.
 ANTIGRAVITY_AGENTS="$HOME/.gemini/AGENTS.md"
 ANTIGRAVITY_SKILLS="$HOME/.gemini/config/skills"
-CLAUDE_HOOKS="$HOME/.claude/hooks"
-CLAUDE_SETTINGS="$HOME/.claude/settings.json"
-CODEX_HOOKS="$HOME/.codex/hooks"
-CODEX_HOOKS_JSON="$HOME/.codex/hooks.json"
-HOOK_FILES=(poteto-reminder.py poteto-reminder.scopes)
+ANTIGRAVITY_SKILLS_JSON="$HOME/.gemini/config/skills.json"
+PSTACK_SKILLS="$GUARDS_DIR/plugins/pstack/skills"
+ANTIGRAVITY_PSTACK_SKILLS=("how" "why" "unslop")
 
 CODEX_MANIFEST="$CODEX_PROMPTS/.agent-guards-managed-commands"
 CLAUDE_MANIFEST="$CLAUDE_COMMANDS/.agent-guards-managed-commands"
@@ -48,14 +46,11 @@ Syncs:
   - commands/*.md -> ~/.codex/prompts, ~/.claude/commands
   - skills/*/ -> ~/.agents/skills, ~/.claude/skills, ~/.cursor/skills,
     ~/.gemini/config/skills
-  - hooks/poteto-reminder.* -> ~/.claude/hooks, ~/.codex/hooks, registered in
-    ~/.claude/settings.json and ~/.codex/hooks.json
 
 Behavior:
   - Validates SKILL.md frontmatter before syncing
   - Skips command sync when a same-name skill exists (skills take precedence)
   - Prunes stale entries previously managed by agent-guards (unless --no-prune)
-  - Merges hook entries in place: other keys and hooks are kept, re-runs change nothing
 EOF
 }
 
@@ -179,34 +174,6 @@ write_manifest() {
   done
 }
 
-copy_file() {
-  local src="$1"
-  local dst="$2"
-  cmp -s "$src" "$dst" && return 0
-  if $DRY_RUN; then
-    echo "  [dry-run] cp -p $src $dst"
-  else
-    cp -p "$src" "$dst"
-  fi
-}
-
-sync_hooks_to() {
-  local hooks_dir="$1"
-  local hooks_json="$2"
-  local tool="$3"
-  local file
-  mkdir_p "$hooks_dir"
-  for file in "${HOOK_FILES[@]}"; do
-    copy_file "$GUARDS_DIR/hooks/$file" "$hooks_dir/$file"
-  done
-  local command="$hooks_dir/poteto-reminder.py $tool"
-  if $DRY_RUN; then
-    python3 "$GUARDS_DIR/scripts/merge-hooks.py" --dry-run "$hooks_json" "$command"
-  else
-    python3 "$GUARDS_DIR/scripts/merge-hooks.py" "$hooks_json" "$command"
-  fi
-}
-
 sync_skills_to() {
   local target_dir="$1"
   shift
@@ -261,7 +228,7 @@ if [ -x "$GUARDS_DIR/scripts/validate-skills.sh" ]; then
 fi
 
 if git -C "$GUARDS_DIR" rev-parse --git-dir >/dev/null 2>&1; then
-  dirty=$(git -C "$GUARDS_DIR" status --porcelain -- AGENTS.md commands skills hooks)
+  dirty=$(git -C "$GUARDS_DIR" status --porcelain -- AGENTS.md commands skills)
   if [ -n "$dirty" ]; then
     echo "  Warning: syncing uncommitted changes:" >&2
     echo "$dirty" | sed 's/^/    /' >&2
@@ -326,22 +293,48 @@ sync_skills_to "$CURSOR_SKILLS" "${current_skills[@]}"
 
 log "  Syncing skills to ~/.gemini/config/skills (Antigravity)..."
 sync_skills_to "$ANTIGRAVITY_SKILLS" "${current_skills[@]}"
+antigravity_skills=("${current_skills[@]}")
+
+if [ -f "$PSTACK_SKILLS/teach/SKILL.md" ]; then
+  antigravity_skills+=("pstack-teach")
+  mkdir_p "$ANTIGRAVITY_SKILLS/pstack-teach"
+  if $DRY_RUN; then
+    echo "  [dry-run] sync $PSTACK_SKILLS/teach -> $ANTIGRAVITY_SKILLS/pstack-teach (name: pstack-teach)"
+  else
+    rsync -a --delete --copy-links --exclude ".DS_Store" "$PSTACK_SKILLS/teach/" "$ANTIGRAVITY_SKILLS/pstack-teach/"
+    ruby -e '
+      p = ARGV[0]
+      s = File.read(p, encoding: "UTF-8")
+      updated = s.sub(/\A(---\n.*?\n?)name:\s*teach\b/m, "\\1name: pstack-teach")
+      abort "failed to rename teach skill in #{p}" if updated == s
+      File.write(p, updated)
+    ' "$ANTIGRAVITY_SKILLS/pstack-teach/SKILL.md"
+  fi
+fi
+
+if [ -d "$PSTACK_SKILLS" ]; then
+  if $DRY_RUN; then
+    echo "  [dry-run] write $ANTIGRAVITY_SKILLS_JSON (pstack: ${ANTIGRAVITY_PSTACK_SKILLS[*]})"
+  else
+    ruby -rjson -e '
+      dest, path, *names = ARGV
+      doc = { "entries" => [{ "path" => path, "include_only" => names }] }
+      File.write(dest, JSON.pretty_generate(doc) + "\n")
+    ' "$ANTIGRAVITY_SKILLS_JSON" "$PSTACK_SKILLS" "${ANTIGRAVITY_PSTACK_SKILLS[@]}"
+  fi
+fi
 
 log "  Syncing skills to ~/.claude/skills (excluding agent-only)..."
 sync_skills_to "$CLAUDE_SKILLS" "${claude_skills[@]}"
 
 prune_from_manifest "$AGENT_SKILLS_MANIFEST" "$AGENT_SKILLS" "${current_skills[@]}"
 prune_from_manifest "$CURSOR_SKILLS_MANIFEST" "$CURSOR_SKILLS" "${current_skills[@]}"
-prune_from_manifest "$ANTIGRAVITY_SKILLS_MANIFEST" "$ANTIGRAVITY_SKILLS" "${current_skills[@]}"
+prune_from_manifest "$ANTIGRAVITY_SKILLS_MANIFEST" "$ANTIGRAVITY_SKILLS" "${antigravity_skills[@]}"
 prune_from_manifest "$CLAUDE_SKILLS_MANIFEST" "$CLAUDE_SKILLS" "${claude_skills[@]}"
 write_manifest "$AGENT_SKILLS_MANIFEST" "${current_skills[@]}"
 write_manifest "$CURSOR_SKILLS_MANIFEST" "${current_skills[@]}"
-write_manifest "$ANTIGRAVITY_SKILLS_MANIFEST" "${current_skills[@]}"
+write_manifest "$ANTIGRAVITY_SKILLS_MANIFEST" "${antigravity_skills[@]}"
 write_manifest "$CLAUDE_SKILLS_MANIFEST" "${claude_skills[@]}"
-
-log "  Syncing poteto-reminder hook to ~/.claude/hooks and ~/.codex/hooks..."
-sync_hooks_to "$CLAUDE_HOOKS" "$CLAUDE_SETTINGS" claude
-sync_hooks_to "$CODEX_HOOKS" "$CODEX_HOOKS_JSON" codex
 
 command_count=${#current_commands[@]}
 skill_count=${#current_skills[@]}
@@ -356,4 +349,3 @@ echo "  - $skill_count skills -> ~/.agents/skills"
 echo "  - $skill_count skills -> ~/.cursor/skills (enable Sync Skills for Cloud Agents in Cursor)"
 echo "  - $skill_count skills -> ~/.gemini/config/skills (Antigravity; T3 links it on the next agy launch)"
 echo "  - $claude_skill_count skills -> ~/.claude/skills ($agent_only_count agent-only skipped)"
-echo "  - poteto-reminder hook -> ~/.claude/settings.json, ~/.codex/hooks.json"
