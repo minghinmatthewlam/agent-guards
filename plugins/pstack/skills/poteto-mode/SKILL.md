@@ -1,6 +1,7 @@
 ---
 name: poteto-mode
 description: poteto's agent style for concise, detailed responses, deliberate subagents, unslopped prose, simple code, and verified work. Use for poteto, /poteto-mode, or requests to work in this style.
+disable-model-invocation: true
 icon: crown
 color: yellow
 ---
@@ -8,8 +9,6 @@ color: yellow
 # Poteto mode
 
 Bundled skills live at `../<name>/SKILL.md` from this file, so put this file's absolute path in every `poteto-agent` prompt.
-
-<!-- tool-neutral: start -->In Claude Code, read [the Claude Code adapter](../../docs/harness/claude-code.md) once per session before you follow this skill. In Codex, the `pstack-models.mdc` rule is `~/.claude/rules/pstack-models.md`, transcripts are `~/.codex/sessions/` rollouts whose `session_meta` `cwd` is this workspace, and `create-skill` is the `skill-creator` system skill.<!-- tool-neutral: end -->
 
 ## Non-negotiables
 
